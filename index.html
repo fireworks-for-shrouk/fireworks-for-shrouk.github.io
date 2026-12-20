@@ -327,7 +327,7 @@ function bake() {
 const BREAK  = 1.02;        // seconds of ascent before the burst
 const DRAG   = 0.95;        // velocity damping per second
 const GRAV   = 0.088;       // gravity, in screen-heights per second^2
-const TRAIL  = 0.040;       // trail length, seconds of motion
+const TRAIL  = 0.050;       // trail length, seconds of motion
 
 let perfScale = 1;          // adaptive particle scale
 const SHELLS = new Set();
@@ -371,7 +371,7 @@ function newShell(t) {
   const burstY = rnd(H * 0.14, Math.max(H * 0.20, H * (HORIZON - 0.15)));
   const big = Math.random();
   const unit = Math.min(W, H * 0.62);
-  const R = Math.min(unit * (big > 0.60 ? rnd(0.38, 0.46) : rnd(0.23, 0.32)), burstY * 0.92);
+  const R = Math.min(unit * (big > 0.60 ? rnd(0.40, 0.48) : rnd(0.24, 0.33)), burstY * 0.95);
   const base = {
     rising: true, age: 0, t0: t, type,
     x0: startX, y0: startY, x: startX, y: startY, px: startX, py: startY,
@@ -399,7 +399,6 @@ function ascent(shell, dt) {
   shell.py = shell.y;
   shell.x = shell.x0 + (shell.pos.x - shell.x0) * e;
   shell.y = shell.y0 + (shell.pos.y - shell.y0) * e;
-  shell.pos.x = shell.x;
   if (u >= 1 && shell.rising) { shell.rising = false; burst(shell); }
   return { x0: shell.px, y0: shell.py, x: shell.x, y: shell.y };
 }
@@ -469,10 +468,10 @@ function burst(shell) {
 
 function spawnSatellite(sat) {
   sat.spawned = true;
-  const n = Math.max(14, Math.round(52 * perfScale));
+  const n = Math.max(16, Math.round(64 * perfScale));
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.2832;
-    const sp = rnd(20, 95) * (H / 800);
+    const sp = rnd(35, 165) * (H / 800);
     sat.parts.push({
       x: sat.x, y: sat.y,
       vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
@@ -487,7 +486,7 @@ class Sky {
   constructor(t) { this.t = t; }
 
   fade(dt) {
-    const a = 1 - Math.exp(-dt * 4.2);
+    const a = 1 - Math.exp(-dt * 5.0);
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = `rgba(0,0,0,${a.toFixed(4)})`;
     ctx.fillRect(0, 0, W, H);
@@ -536,13 +535,13 @@ class Sky {
   chrysanthemum(shell, spread) {
     mark('sky.chrysanthemum(');
     if (shell.type === 'willow') return;
-    drawParticles(shell.parts, 1);
+    drawParticles(shell.parts, 1, 1);
   }
 
   bloom(sat, d) {
     mark('sky.bloom(');
     if (!sat.spawned) spawnSatellite(sat);
-    drawParticles(sat.parts, 1.35);
+    drawParticles(sat.parts, 1.0, 0.45);
   }
 
   cascade(b, fall) {
@@ -562,6 +561,7 @@ class Sky {
 
   sparks(shell, dt) {
     mark('sky.sparks(');
+    shell.age += dt;
     integrate(shell.parts, dt, GRAV * H, shell.k);
     integrate(shell.willow, dt, GRAV * H * 1.5, shell.k * 0.9);
     for (const s of shell.satellites) if (s.spawned) integrate(s.parts, dt, GRAV * H, shell.k);
@@ -572,10 +572,10 @@ class Sky {
 
 /* --------------------------------------------------------- particle drawing */
 const buckets = new Array(60);
-function drawParticles(list, widthMul, longTrail) {
+function drawParticles(list, widthMul, glowScale) {
   if (!list.length) return;
   for (let i = 0; i < buckets.length; i++) buckets[i] = null;
-  const tau = TRAIL * (longTrail ? 2.4 : 1);
+  const tau = TRAIL;
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
     if (p.age >= p.life) continue;
@@ -611,8 +611,9 @@ function drawParticles(list, widthMul, longTrail) {
     if (u > 0.7) continue;
     const a = (1 - u) * 0.9;
     const sp = glow(NAMES[p.ci]);
-    const sz = 4.5 + (1 - u) * 6;
-    ctx.globalAlpha = a * 0.32;
+    const gs = glowScale || 1;
+    const sz = (4.5 + (1 - u) * 6) * gs;
+    ctx.globalAlpha = a * 0.32 * gs;
     ctx.drawImage(sp, p.x - sz / 2, p.y - sz / 2, sz, sz);
     if (u > 0.55 && Math.random() < 0.09) {
       ctx.globalAlpha = 1;
