@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#04060a">
+<title>fireworks</title>
+<style>
+  :root{
+    --ink:#abb2bf; --kw:#e06c9a; --fn:#82aaff; --num:#d19a66; --str:#98c379;
+    --com:#5c6370; --cnst:#e5e7ee; --gut:#4b5263; --lh:19.5px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;
+    -webkit-tap-highlight-color:transparent}
+  body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  #app{position:fixed;inset:0;display:flex;background:#000;height:100dvh}
+
+  /* ---------- stage ---------- */
+  #stage{position:relative;flex:1;min-width:0;min-height:0;display:flex;
+    align-items:center;justify-content:center;overflow:hidden;background:#04060a}
+  #frame{position:relative;width:100%;height:100%;overflow:hidden;
+    background:#04060a;background-repeat:no-repeat;background-position:center;
+    background-size:100% 100%}
+  #fx{position:absolute;inset:0;width:100%;height:100%;display:block;
+    touch-action:manipulation}
+
+  /* ---------- editor ---------- */
+  #editor{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));
+    height:43%;max-height:360px;z-index:5;display:flex}
+  .win{flex:1;display:flex;flex-direction:column;min-height:0;
+    background:#1c1f25;border:1px solid #2c313b;border-radius:13px;overflow:hidden;
+    box-shadow:0 22px 55px rgba(0,0,0,.72),0 0 0 1px rgba(255,255,255,.03) inset}
+  .bar{position:relative;height:33px;flex:none;display:flex;align-items:center;
+    padding:0 12px;background:#23262d;border-bottom:1px solid #2c313b}
+  .dots{display:flex;gap:7px}
+  .dot{width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 .5px rgba(0,0,0,.35) inset}
+  .d1{background:#ff5f57}.d2{background:#febc2e}.d3{background:#28c840}
+  .fname{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:500;
+    color:#cdd3de;letter-spacing:.1px;white-space:nowrap}
+  .fname svg{opacity:.85}
+  .bar .right{margin-left:auto;display:flex;gap:12px;color:#6b7280}
+  .bar .right i{display:block;width:13px;height:13px;border:1.3px solid #6b7280;border-radius:3px}
+  .bar .right b{display:block;width:3px;height:3px;background:#6b7280;border-radius:50%;
+    box-shadow:0 4px 0 #6b7280,0 -4px 0 #6b7280}
+  .code{position:relative;flex:1;min-height:0;overflow:hidden;padding:8px 0 8px;
+    font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    font-size:11px;line-height:var(--lh);-webkit-font-smoothing:antialiased}
+  #rows{will-change:transform;transition:transform .17s cubic-bezier(.3,.8,.4,1)}
+  .row{display:flex;gap:8px;white-space:pre;padding-right:8px;height:var(--lh)}
+  .ln{flex:none;width:24px;text-align:right;color:var(--gut);font-size:10px;
+    line-height:var(--lh);user-select:none}
+  .tx{flex:1;min-width:0;color:var(--ink);overflow:hidden}
+  .row.cur{background:rgba(126,166,255,.09);box-shadow:inset 2px 0 0 #6b9bff}
+  .row.cur .ln{color:#8b93a4}
+  .k{color:var(--kw)}.f{color:var(--fn)}.n{color:var(--num)}
+  .s{color:var(--str)}.c{color:var(--com);font-style:italic}.cn{color:var(--cnst);font-weight:600}
+  .caret{display:inline-block;width:1.5px;height:13px;background:#dfe4ee;
+    vertical-align:-2px;animation:blink 1.05s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* ---------- wide screens: editor as its own column on the left ---------- */
+  @media (min-width:820px) and (orientation:landscape){
+    #app{flex-direction:row;background:#000}
+    #editor{order:-1;position:relative;left:auto;right:auto;bottom:auto;height:auto;
+      max-height:none;width:clamp(380px,42vw,600px);flex:none;align-self:center;
+      margin:0 0 0 clamp(14px,2.2vw,34px);max-height:min(72vh,560px);z-index:1}
+    #stage{background:#04060a}
+    #frame{width:auto;height:100%;aspect-ratio:9/16;max-width:100%;
+      border-radius:2px;box-shadow:0 0 90px rgba(30,60,110,.18)}
+    .code{font-size:12.5px}
+    .row{gap:11px;padding-right:12px}
+    .ln{width:30px;font-size:11px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="frame">
+      <canvas id="fx"></canvas>
+    </div>
+    <div id="editor">
+      <div class="win">
+        <div class="bar">
+          <div class="dots"><span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span></div>
+          <div class="fname">
+            <svg width="11" height="13" viewBox="0 0 11 13" fill="none"><path d="M1 1h5.2L10 4.8V12H1z" stroke="#cdd3de" stroke-width="1.1" stroke-linejoin="round"/><path d="M6 1v4h4" stroke="#cdd3de" stroke-width="1.1" stroke-linejoin="round"/></svg>
+            fireworks.js
+          </div>
+          <div class="right"><i></i><b></b></div>
+        </div>
+        <div class="code"><div id="rows"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+'use strict';
+
+const frameEl = document.getElementById('frame');
+const cv      = document.getElementById('fx');
+const ctx     = cv.getContext('2d', { alpha: true });
+const rowsEl  = document.getElementById('rows');
+
+let W = 360, H = 640, DPR = 1;
+let HORIZON = 0.46;   // where the bridge deck sits, as a fraction of height
+
+/* ------------------------------------------------------------------ palette */
+const PAL = {
+  white:  [255,251,242],
+  gold:   [255,199,104],
+  amber:  [255,158,66],
+  red:    [255,86,72],
+  pink:   [255,112,176],
+  magenta:[238,96,222],
+  violet: [168,124,255],
+  blue:   [112,168,255],
+  cyan:   [104,226,255],
+  green:  [118,242,164]
+};
+const NAMES = Object.keys(PAL);
+const BUCKETS = NAMES.map(n => PAL[n]);
+
+const spriteCache = {};
+function glow(name) {
+  if (spriteCache[name]) return spriteCache[name];
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const [r, gg, b] = PAL[name];
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0.00, `rgba(${r},${gg},${b},0.95)`);
+  grd.addColorStop(0.22, `rgba(${r},${gg},${b},0.42)`);
+  grd.addColorStop(0.55, `rgba(${r},${gg},${b},0.10)`);
+  grd.addColorStop(1.00, `rgba(${r},${gg},${b},0)`);
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  spriteCache[name] = c;
+  return c;
+}
+
+const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
+const pick = a => a[(Math.random() * a.length) | 0];
+
+/* ------------------------------------------------------------ baked backdrop */
+function bake() {
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(W * DPR));
+  c.height = Math.max(2, Math.round(H * DPR));
+  const g = c.getContext('2d');
+  g.scale(DPR, DPR);
+
+  /* sky */
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0.00, '#020307');
+  sky.addColorStop(0.42, '#04060c');
+  sky.addColorStop(0.66, '#070a12');
+  sky.addColorStop(0.80, '#0b0f18');
+  sky.addColorStop(1.00, '#04060a');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+
+  /* faint glow over the city */
+  const glowGrd = g.createRadialGradient(W * 0.5, H * 0.80, 0, W * 0.5, H * 0.80, H * 0.42);
+  glowGrd.addColorStop(0, 'rgba(46,58,82,0.30)');
+  glowGrd.addColorStop(0.55, 'rgba(24,32,50,0.12)');
+  glowGrd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = glowGrd;
+  g.fillRect(0, 0, W, H);
+
+  /* stars */
+  for (let i = 0; i < 240; i++) {
+    const x = Math.random() * W;
+    const y = Math.pow(Math.random(), 1.35) * H * 0.72;
+    const r = rnd(0.35, 1.15);
+    const a = rnd(0.10, 0.62) * (1 - y / (H * 0.95));
+    g.fillStyle = `rgba(214,226,255,${a.toFixed(3)})`;
+    g.beginPath();
+    g.arc(x, y, r, 0, 6.2832);
+    g.fill();
+  }
+  for (let i = 0; i < 22; i++) {
+    const x = Math.random() * W;
+    const y = Math.pow(Math.random(), 1.5) * H * 0.6;
+    g.fillStyle = `rgba(255,255,255,${rnd(0.30, 0.62).toFixed(2)})`;
+    g.fillRect(x - 1.6, y - 0.35, 3.2, 0.7);
+    g.fillRect(x - 0.35, y - 1.6, 0.7, 3.2);
+  }
+
+  const deckY = H * HORIZON;
+
+  /* distant skyline blocks behind the lights */
+  g.fillStyle = '#04060b';
+  for (let i = 0; i < 26; i++) {
+    const bw = rnd(W * 0.02, W * 0.06);
+    const bx = rnd(-20, W);
+    const bh = rnd(H * 0.01, H * 0.055);
+    g.fillRect(bx, deckY - bh, bw, bh + 2);
+  }
+
+  /* city light field */
+  const y0 = deckY + 1, y1 = H + 6;
+  const count = Math.round((W * H) / 260);
+  for (let i = 0; i < count; i++) {
+    const t = Math.pow(Math.random(), 0.62);
+    const y = y0 + t * (y1 - y0);
+    const x = Math.random() * W;
+    const depth = (y - y0) / (y1 - y0);
+    const r = rnd(0.35, 0.9) + depth * 0.85;
+    const a = rnd(0.22, 0.95) * (0.55 + depth * 0.85);
+    const roll = Math.random();
+    let col;
+    if (roll > 0.955) col = `rgba(255,86,72,${a})`;
+    else if (roll > 0.90) col = `rgba(104,226,255,${a})`;
+    else if (roll > 0.80) col = `rgba(255,196,120,${a})`;
+    else if (roll > 0.62) col = `rgba(255,240,206,${a})`;
+    else col = `rgba(206,224,255,${a * 0.8})`;
+    g.fillStyle = col;
+    g.fillRect(x, y, r, r);
+  }
+
+  /* bright shoreline band just under the deck */
+  const band = g.createLinearGradient(0, deckY, 0, deckY + H * 0.05);
+  band.addColorStop(0, 'rgba(255,226,170,0.20)');
+  band.addColorStop(1, 'rgba(255,226,170,0)');
+  g.fillStyle = band;
+  g.fillRect(0, deckY, W, H * 0.05);
+
+  /* bridge */
+  const topY = deckY - H * 0.115;
+  const tA = W * 0.185, tB = W * 0.645;
+  const legW = Math.max(3, W * 0.011);
+
+  function cableY(x) {
+    if (x < tA) {
+      const u = x / tA;
+      return topY + (deckY - H * 0.045 - topY) * (1 - Math.sin(u * Math.PI / 2));
+    }
+    if (x < tB) {
+      const u = (x - tA) / (tB - tA);
+      return topY + (deckY - H * 0.062 - topY) * Math.sin(u * Math.PI);
+    }
+    const u = Math.min(1, (x - tB) / (W - tB));
+    return topY + (deckY - H * 0.052 - topY) * (1 - Math.cos(u * Math.PI / 2));
+  }
+
+  /* suspenders */
+  g.strokeStyle = 'rgba(150,180,225,0.30)';
+  g.lineWidth = 0.7;
+  const step = Math.max(4, W * 0.0105);
+  for (let x = 2; x < W; x += step) {
+    if (Math.abs(x - tA) < legW * 1.6 || Math.abs(x - tB) < legW * 1.6) continue;
+    const cy = cableY(x);
+    if (cy > deckY - 2) continue;
+    g.beginPath();
+    g.moveTo(x, cy);
+    g.lineTo(x, deckY);
+    g.stroke();
+  }
+
+  /* main cable */
+  g.strokeStyle = 'rgba(176,204,246,0.62)';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  for (let x = 0; x <= W; x += 2) {
+    const y = cableY(x);
+    if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.stroke();
+
+  /* towers */
+  function tower(tx) {
+    g.fillStyle = '#05070c';
+    g.fillRect(tx - legW * 2.6, topY, legW, deckY - topY);
+    g.fillRect(tx + legW * 1.6, topY, legW, deckY - topY);
+    g.strokeStyle = 'rgba(150,180,225,0.42)';
+    g.lineWidth = 1;
+    const levels = 4;
+    for (let i = 0; i < levels; i++) {
+      const ya = topY + (deckY - topY) * (i / levels);
+      const yb = topY + (deckY - topY) * ((i + 1) / levels);
+      g.beginPath();
+      g.moveTo(tx - legW * 2.6 + legW, ya); g.lineTo(tx + legW * 1.6, yb);
+      g.moveTo(tx + legW * 1.6, ya); g.lineTo(tx - legW * 2.6 + legW, yb);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(tx - legW * 2.6, yb); g.lineTo(tx + legW * 2.6, yb);
+      g.stroke();
+    }
+    g.fillStyle = '#ff3b2f';
+    g.beginPath(); g.arc(tx - legW * 2.1, topY - 2, 1.7, 0, 6.2832); g.fill();
+    g.fillStyle = 'rgba(255,86,72,0.35)';
+    g.beginPath(); g.arc(tx - legW * 2.1, topY - 2, 5.5, 0, 6.2832); g.fill();
+    for (let y = topY + 8; y < deckY - 4; y += 11) {
+      g.fillStyle = `rgba(255,214,150,${rnd(0.18, 0.5).toFixed(2)})`;
+      g.fillRect(tx - legW * 2.6, y, legW * 0.9, 1.1);
+      g.fillRect(tx + legW * 1.6 + legW * 0.1, y, legW * 0.9, 1.1);
+    }
+  }
+  tower(tA);
+  tower(tB);
+
+  /* deck */
+  g.fillStyle = '#03050a';
+  g.fillRect(0, deckY - 1, W, 7);
+  g.fillStyle = 'rgba(190,214,255,0.20)';
+  g.fillRect(0, deckY - 1, W, 0.8);
+  for (let x = 1; x < W; x += Math.max(3, W * 0.009)) {
+    const a = rnd(0.25, 0.85);
+    g.fillStyle = Math.random() > 0.7
+      ? `rgba(255,206,140,${a})`
+      : `rgba(226,238,255,${a})`;
+    g.fillRect(x, deckY - 1.4, rnd(0.8, 1.7), 1.5);
+  }
+  /* small red lamps along the deck */
+  for (let x = W * 0.03; x < W; x += W * 0.13) {
+    g.fillStyle = 'rgba(255,70,60,0.75)';
+    g.fillRect(x, deckY - 4.5, 1.4, 1.4);
+  }
+
+  frameEl.style.backgroundImage = `url(${c.toDataURL('image/jpeg', 0.92)})`;
+}
+/* --------------------------------------------------------------- constants */
+const BREAK  = 1.02;        // seconds of ascent before the burst
+const DRAG   = 0.95;        // velocity damping per second
+const GRAV   = 0.088;       // gravity, in screen-heights per second^2
+const TRAIL  = 0.040;       // trail length, seconds of motion
+
+let perfScale = 1;          // adaptive particle scale
+const SHELLS = new Set();
+
+/* ------------------------------------------------------- the running source */
+const SRC = String.raw`function fireworks(t, dt) {
+  const sky = new Sky(t)
+  sky.fade(dt)
+  for (const shell of SHELLS) {
+    if (shell.rising) {
+      const path = ascent(shell, dt)
+      const heat = flame(shell.age / BREAK)
+      sky.fuse(path, heat, "|!:.+'")
+    } else {
+      const age = shell.age - BREAK
+      sky.flash(shell.pos, age)
+      const spread = age * (1 - .27*decay(age))
+      sky.chrysanthemum(shell, spread)
+      for (const s of shell.satellites) {
+        const d = age - s.delay
+        if (d < s.life) sky.bloom(s, d)
+      }
+      const fall = gravity(age, DRAG)
+      for (const b of shell.willow) {
+        if (age < b.life) sky.cascade(b, fall)
+      }
+      sky.sparks(shell, dt)
+    }
+    if (shell.age > shell.life) drop(shell)
+  }
+  sky.embers(dt)
+}`;
+
+/* ------------------------------------------------------------- shell model */
+const TYPES = ['peony', 'peony', 'peony', 'chrysanthemum', 'chrysanthemum', 'multicolor', 'multicolor', 'willow', 'ring'];
+
+function newShell(t) {
+  const type = pick(TYPES);
+  const startX = rnd(W * 0.14, W * 0.86);
+  const startY = H * HORIZON;
+  const burstY = rnd(H * 0.14, Math.max(H * 0.20, H * (HORIZON - 0.15)));
+  const big = Math.random();
+  const unit = Math.min(W, H * 0.62);
+  const R = Math.min(unit * (big > 0.60 ? rnd(0.38, 0.46) : rnd(0.23, 0.32)), burstY * 0.92);
+  const base = {
+    rising: true, age: 0, t0: t, type,
+    x0: startX, y0: startY, x: startX, y: startY, px: startX, py: startY,
+    burstY, pos: { x: startX, y: burstY },
+    radius: R, life: BREAK + 2.4,
+    parts: [], satellites: [], willow: [],
+    count: 300, color: pick(NAMES), k: DRAG
+  };
+  if (type === 'peony')          { base.count = 420; base.life = BREAK + rnd(1.8, 2.3); base.color = pick(['white','pink','red','cyan','violet','blue']); }
+  if (type === 'chrysanthemum')  { base.count = 450; base.life = BREAK + rnd(2.1, 2.6); base.color = pick(['gold','white','amber']); }
+  if (type === 'willow')         { base.count = 260; base.life = BREAK + rnd(2.6, 3.3); base.color = 'gold'; base.k = 0.55; }
+  if (type === 'ring')           { base.count = 330; base.radius = base.radius * 0.72; base.life = BREAK + rnd(2.0, 2.4); base.color = pick(['cyan','green','white','magenta']); }
+  if (type === 'multicolor')     { base.count = 450; base.life = BREAK + rnd(2.1, 2.6); }
+  const pad = Math.min(W * 0.42, R * 0.72);
+  base.pos.x = Math.min(W - pad, Math.max(pad, base.x0 + rnd(-W * 0.04, W * 0.04)));
+  base.x = base.x0 + (base.pos.x - base.x0) * 0.5;
+  return base;
+}
+
+function ascent(shell, dt) {
+  shell.age += dt;
+  const u = Math.min(1, shell.age / BREAK);
+  const e = 1 - (1 - u) * (1 - u);
+  shell.px = shell.x;
+  shell.py = shell.y;
+  shell.x = shell.x0 + (shell.pos.x - shell.x0) * e;
+  shell.y = shell.y0 + (shell.pos.y - shell.y0) * e;
+  shell.pos.x = shell.x;
+  if (u >= 1 && shell.rising) { shell.rising = false; burst(shell); }
+  return { x0: shell.px, y0: shell.py, x: shell.x, y: shell.y };
+}
+
+function flame(u) { return Math.max(0, 1 - Math.pow(u, 3.2)); }
+
+function gravity(age, drag) { return Math.min(1, age * drag * 0.9); }
+function decay(age) { return Math.exp(-age); }
+function drop(shell) { SHELLS.delete(shell); }
+
+function burst(shell) {
+  const n = Math.max(70, Math.round(shell.count * perfScale));
+  const R = shell.radius;
+  const k = shell.k;
+  const v0 = (R * k) / (1 - Math.exp(-k * 1.6));
+  const life = shell.life - BREAK;
+  const cols = [];
+  if (shell.type === 'multicolor') cols.push('gold', 'cyan', 'magenta');
+  if (shell.type === 'chrysanthemum') cols.push('white', 'gold');
+
+  const tilt = rnd(0.35, 1.0);
+  const spin = rnd(0, 6.2832);
+  for (let i = 0; i < n; i++) {
+    let vx, vy;
+    if (shell.type === 'ring') {
+      const a = (i / n) * 6.2832 + spin;
+      const rr = v0 * rnd(0.94, 1.06);
+      vx = Math.cos(a) * rr;
+      vy = Math.sin(a) * rr * tilt;
+    } else {
+      const a = Math.random() * 6.2832;
+      const z = Math.random() * 2 - 1;
+      const s = Math.sqrt(1 - z * z);
+      const rr = v0 * (0.58 + 0.46 * Math.pow(Math.random(), 0.4));
+      vx = Math.cos(a) * s * rr;
+      vy = Math.sin(a) * s * rr * 0.96;
+    }
+    const color = cols.length
+      ? cols[Math.min(cols.length - 1, ((Math.atan2(vy, vx) + 3.1416) / 6.2832 * cols.length) | 0)]
+      : shell.color;
+    shell.parts.push({
+      x: shell.pos.x, y: shell.pos.y, vx, vy,
+      age: 0, life: life * rnd(0.72, 1.0),
+      ci: NAMES.indexOf(color), w: rnd(0.85, 1.55),
+      tw: Math.random() < 0.35
+    });
+  }
+
+  /* satellite blooms inside the main sphere */
+  const sats = shell.type === 'peony' ? (Math.random() < 0.5 ? 4 : 0)
+             : shell.type === 'chrysanthemum' ? 5 : 0;
+  for (let i = 0; i < sats; i++) {
+    const a = Math.random() * 6.2832, r = R * rnd(0.15, 0.6);
+    shell.satellites.push({
+      x: shell.pos.x + Math.cos(a) * r, y: shell.pos.y + Math.sin(a) * r,
+      delay: rnd(0.18, 0.75), life: rnd(0.45, 0.8), parts: [],
+      color: pick(['white', 'cyan', 'gold', 'magenta']), spawned: false
+    });
+  }
+
+  /* willow: long drooping branches */
+  if (shell.type === 'willow') {
+    shell.willow = shell.parts;
+    shell.parts = [];
+  }
+}
+
+function spawnSatellite(sat) {
+  sat.spawned = true;
+  const n = Math.max(14, Math.round(52 * perfScale));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.2832;
+    const sp = rnd(20, 95) * (H / 800);
+    sat.parts.push({
+      x: sat.x, y: sat.y,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      age: 0, life: sat.life * rnd(0.6, 1.0),
+      ci: NAMES.indexOf(sat.color), w: rnd(0.7, 1.2), tw: Math.random() < 0.6
+    });
+  }
+}
+
+/* ----------------------------------------------------------------- the sky */
+class Sky {
+  constructor(t) { this.t = t; }
+
+  fade(dt) {
+    const a = 1 - Math.exp(-dt * 4.2);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = `rgba(0,0,0,${a.toFixed(4)})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    mark('sky.fade(');
+  }
+
+  fuse(path, heat, chars) {
+    mark('sky.fuse(');
+    const len = Math.hypot(path.x - path.x0, path.y - path.y0) || 1;
+    const ux = (path.x - path.x0) / len, uy = (path.y - path.y0) / len;
+    const tail = Math.max(len * 5, Math.min(H * 0.10, H * 0.012 + heat * H * 0.05));
+    const g = ctx.createLinearGradient(path.x, path.y, path.x - ux * tail, path.y - uy * tail);
+    g.addColorStop(0, `rgba(255,252,238,${0.95 * heat + 0.05})`);
+    g.addColorStop(0.35, `rgba(255,206,130,${0.55 * heat})`);
+    g.addColorStop(1, 'rgba(255,150,60,0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.moveTo(path.x - ux * tail, path.y - uy * tail);
+    ctx.lineTo(path.x, path.y);
+    ctx.stroke();
+    const s = glow('gold');
+    const sz = 16 + heat * 10;
+    ctx.globalAlpha = 0.55 + heat * 0.4;
+    ctx.drawImage(s, path.x - sz / 2, path.y - sz / 2, sz, sz);
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 2; i++) {
+      const d = rnd(4, tail * 0.8);
+      ctx.fillStyle = `rgba(255,196,120,${rnd(0.15, 0.6) * heat})`;
+      ctx.fillRect(path.x - ux * d + rnd(-2, 2), path.y - uy * d + rnd(-2, 2), 1.2, 1.2);
+    }
+  }
+
+  flash(pos, age) {
+    mark('sky.flash(');
+    if (age > 0.34 || !pos) return;
+    const u = age / 0.34;
+    const s = glow('white');
+    const sz = H * (0.03 + u * 0.11);
+    ctx.globalAlpha = Math.pow(1 - u, 2.2) * 0.34;
+    ctx.drawImage(s, pos.x - sz / 2, pos.y - sz / 2, sz, sz);
+    ctx.globalAlpha = 1;
+  }
+
+  chrysanthemum(shell, spread) {
+    mark('sky.chrysanthemum(');
+    if (shell.type === 'willow') return;
+    drawParticles(shell.parts, 1);
+  }
+
+  bloom(sat, d) {
+    mark('sky.bloom(');
+    if (!sat.spawned) spawnSatellite(sat);
+    drawParticles(sat.parts, 1.35);
+  }
+
+  cascade(b, fall) {
+    mark('sky.cascade(');
+    const u = b.age / b.life;
+    const a = 1 - u * u;
+    if (a <= 0.02) return;
+    const [r, g, bl] = BUCKETS[b.ci];
+    const tau = 0.085;
+    ctx.strokeStyle = `rgba(${r},${g},${bl},${(a * 0.8).toFixed(2)})`;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(b.x - b.vx * tau, b.y - b.vy * tau);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+
+  sparks(shell, dt) {
+    mark('sky.sparks(');
+    integrate(shell.parts, dt, GRAV * H, shell.k);
+    integrate(shell.willow, dt, GRAV * H * 1.5, shell.k * 0.9);
+    for (const s of shell.satellites) if (s.spawned) integrate(s.parts, dt, GRAV * H, shell.k);
+  }
+
+  embers(dt) { mark('sky.embers('); }
+}
+
+/* --------------------------------------------------------- particle drawing */
+const buckets = new Array(60);
+function drawParticles(list, widthMul, longTrail) {
+  if (!list.length) return;
+  for (let i = 0; i < buckets.length; i++) buckets[i] = null;
+  const tau = TRAIL * (longTrail ? 2.4 : 1);
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (p.age >= p.life) continue;
+    const u = p.age / p.life;
+    let a = 1 - u * u;
+    if (p.tw && u > 0.62) a *= 0.55 + 0.45 * Math.sin(p.age * 46 + p.ci);
+    if (a <= 0.02) continue;
+    const lvl = Math.min(4, (a * 5) | 0);
+    const key = p.ci * 6 + lvl;
+    let b = buckets[key];
+    if (!b) b = buckets[key] = { ci: p.ci, a: ((lvl + 1) / 5) * 0.62, seg: [] };
+    b.seg.push(p.x, p.y, p.x - p.vx * tau, p.y - p.vy * tau);
+  }
+  for (let k = 0; k < buckets.length; k++) {
+    const b = buckets[k];
+    if (!b || !b.seg.length) continue;
+    const [r, g, bl] = BUCKETS[b.ci];
+    ctx.strokeStyle = `rgba(${r},${g},${bl},${b.a.toFixed(2)})`;
+    ctx.lineWidth = 1.0 * widthMul;
+    ctx.beginPath();
+    const s = b.seg;
+    for (let i = 0; i < s.length; i += 4) {
+      ctx.moveTo(s[i + 2], s[i + 3]);
+      ctx.lineTo(s[i], s[i + 1]);
+    }
+    ctx.stroke();
+  }
+  /* bright heads + twinkles */
+  for (let i = 0; i < list.length; i += 6) {
+    const p = list[i];
+    if (p.age >= p.life) continue;
+    const u = p.age / p.life;
+    if (u > 0.7) continue;
+    const a = (1 - u) * 0.9;
+    const sp = glow(NAMES[p.ci]);
+    const sz = 4.5 + (1 - u) * 6;
+    ctx.globalAlpha = a * 0.32;
+    ctx.drawImage(sp, p.x - sz / 2, p.y - sz / 2, sz, sz);
+    if (u > 0.55 && Math.random() < 0.09) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fillRect(p.x - 2.2, p.y - 0.4, 4.4, 0.9);
+      ctx.fillRect(p.x - 0.4, p.y - 2.2, 0.9, 4.4);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function integrate(list, dt, g, k) {
+  const damp = Math.exp(-k * dt);
+  for (let i = list.length - 1; i >= 0; i--) {
+    const p = list[i];
+    p.age += dt;
+    if (p.age >= p.life) { list.splice(i, 1); continue; }
+    p.vy += g * dt;
+    p.vx *= damp;
+    p.vy *= damp;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+  }
+}
+/* ------------------------------------------------------------ code editor */
+const KEYWORDS = /^(function|const|let|for|of|if|else|return|new|class|while|in)$/;
+const CONSTS = /^(BREAK|DRAG|GRAV|TRAIL|SHELLS|Sky)$/;
+
+function esc(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function highlight(src) {
+  const re = /(\/\/[^\n]*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\.\d+|\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    if (m[1]) out += `<span class="c">${esc(m[1])}</span>`;
+    else if (m[2]) out += `<span class="s">${esc(m[2])}</span>`;
+    else if (m[3]) out += `<span class="n">${esc(m[3])}</span>`;
+    else {
+      const w = m[4];
+      const rest = src.slice(m.index + w.length);
+      if (KEYWORDS.test(w)) out += `<span class="k">${w}</span>`;
+      else if (CONSTS.test(w)) out += `<span class="cn">${w}</span>`;
+      else if (/^\s*\(/.test(rest)) out += `<span class="f">${w}</span>`;
+      else out += esc(w);
+    }
+    last = m.index + m[0].length;
+  }
+  return out + esc(src.slice(last));
+}
+
+const SRC_LINES = SRC.split('\n');
+let curLine = -1, lineH = 19.5, visible = 12;
+
+function buildEditor() {
+  const frag = document.createDocumentFragment();
+  SRC_LINES.forEach((line, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<span class="ln">${i + 1}</span><span class="tx">${highlight(line) || '&nbsp;'}</span>`;
+    frag.appendChild(row);
+  });
+  rowsEl.appendChild(frag);
+  measure();
+}
+
+function measure() {
+  const first = rowsEl.firstElementChild;
+  if (first) lineH = first.getBoundingClientRect().height || 19.5;
+  const box = rowsEl.parentElement.getBoundingClientRect();
+  visible = Math.max(4, Math.floor(box.height / lineH));
+}
+
+const lineCache = {};
+function findLine(key) {
+  if (lineCache[key] != null) return lineCache[key];
+  for (let i = 0; i < SRC_LINES.length; i++) {
+    if (SRC_LINES[i].indexOf(key) !== -1) { lineCache[key] = i; return i; }
+  }
+  return -1;
+}
+
+let dwellUntil = 0, pendingLine = -1;
+
+function applyLine(i) {
+  const prev = rowsEl.children[curLine];
+  if (prev) {
+    prev.classList.remove('cur');
+    const c = prev.querySelector('.caret');
+    if (c) c.remove();
+  }
+  const row = rowsEl.children[i];
+  if (!row) return;
+  row.classList.add('cur');
+  const tx = row.querySelector('.tx');
+  if (tx) {
+    const sp = document.createElement('span');
+    sp.className = 'caret';
+    tx.appendChild(sp);
+  }
+  curLine = i;
+  const anchor = Math.max(0, Math.round(visible * 0.6));
+  const offset = Math.max(0, Math.min(i - anchor, Math.max(0, SRC_LINES.length - visible)));
+  rowsEl.style.transform = `translateY(${-offset * lineH}px)`;
+}
+
+function mark(key) {
+  const i = findLine(key);
+  if (i < 0) return;
+  const now = performance.now();
+  if (now < dwellUntil) { if (pendingLine < 0 && i !== curLine) pendingLine = i; return; }
+  if (i === curLine) return;
+  applyLine(i);
+  dwellUntil = now + 300;
+  pendingLine = -1;
+}
+
+/* ------------------------------------------------------------------ engine */
+const fireworks = new Function(
+  'Sky', 'SHELLS', 'ascent', 'flame', 'BREAK', 'DRAG', 'gravity',
+  'decay', 'drop', 'mark',
+  SRC + '\nreturn fireworks'
+)(Sky, SHELLS, ascent, flame, BREAK, DRAG, gravity, decay, drop, mark);
+
+let t = 0, last = 0, ema = 16, frames = 0, nextLaunch = 0.5;
+
+function adapt() {
+  frames++;
+  if (frames % 55) return;
+  if (ema > 23 && perfScale > 0.45) perfScale = Math.max(0.45, perfScale - 0.14);
+  else if (ema < 13.5 && perfScale < 1) perfScale = Math.min(1, perfScale + 0.07);
+  if (ema > 34) {           /* drop the oldest shells to recover */
+    let n = 0;
+    for (const s of SHELLS) { if (n++ > 1) SHELLS.delete(s); }
+  }
+}
+
+function tick(now) {
+  if (!last) last = now;
+  const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+  last = now;
+  t += dt;
+  ema = ema * 0.9 + dt * 1000 * 0.1;
+
+  if (t > nextLaunch) {
+    if (SHELLS.size < 3) {
+      SHELLS.add(newShell(t));
+      if (Math.random() < 0.22) SHELLS.add(newShell(t + rnd(0.05, 0.5)));
+    }
+    nextLaunch = t + rnd(1.1, 2.1);
+  }
+
+  fireworks(t, dt);
+  adapt();
+  requestAnimationFrame(tick);
+}
+
+/* -------------------------------------------------------------- sizing boot */
+let rz = 0;
+const wideQuery = window.matchMedia('(min-width:820px) and (orientation:landscape)');
+
+function resize() {
+  HORIZON = wideQuery.matches ? 0.70 : 0.455;
+  const r = frameEl.getBoundingClientRect();
+  W = Math.max(220, Math.round(r.width));
+  H = Math.max(320, Math.round(r.height));
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * DPR);
+  cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px';
+  cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, W, H);
+  bake();
+  measure();
+}
+
+window.addEventListener('resize', () => {
+  cancelAnimationFrame(rz);
+  rz = requestAnimationFrame(resize);
+});
+
+frameEl.addEventListener('pointerdown', e => {
+  const r = frameEl.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const s = newShell(t);
+  s.x0 = x; s.x = x; s.pos.x = x;
+  SHELLS.add(s);
+});
+
+buildEditor();
+resize();
+requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
